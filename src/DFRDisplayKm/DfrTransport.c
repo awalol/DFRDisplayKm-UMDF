@@ -17,6 +17,9 @@ DFRDisplaySendBufferSynchronously(
 
 	WDF_MEMORY_DESCRIPTOR BufferInDescriptor;
 	ULONG PipeBytesTransferrred = 0;
+	WDF_REQUEST_SEND_OPTIONS Options;
+	WDF_REQUEST_SEND_OPTIONS_INIT(&Options, WDF_REQUEST_SEND_OPTION_TIMEOUT);
+	WDF_REQUEST_SEND_OPTIONS_SET_TIMEOUT(&Options, WDF_REL_TIMEOUT_IN_MS(DFR_USB_TIMEOUT_MS));
 
 	WDF_MEMORY_DESCRIPTOR_INIT_BUFFER(
 		&BufferInDescriptor,
@@ -27,10 +30,13 @@ DFRDisplaySendBufferSynchronously(
 	Status = WdfUsbTargetPipeWriteSynchronously(
 		pDeviceContext->BulkPipeOut,
 		NULL,
-		NULL,
+		&Options,
 		&BufferInDescriptor,
 		&PipeBytesTransferrred
 	);
+	if (NT_SUCCESS(Status) && PipeBytesTransferrred != BufferSize) {
+		Status = STATUS_DEVICE_DATA_ERROR;
+	}
 
 exit:
 	return Status;
@@ -45,6 +51,9 @@ DFRDisplayGetBufferSynchronously(
 )
 {
 	NTSTATUS Status = STATUS_SUCCESS;
+	if (PipeBytesTransferrred) {
+		*PipeBytesTransferrred = 0;
+	}
 
 	if (NULL == pDeviceContext || NULL == Buffer || 0 == BufferSize) {
 		Status = STATUS_INVALID_PARAMETER;
@@ -53,6 +62,9 @@ DFRDisplayGetBufferSynchronously(
 
 	WDF_MEMORY_DESCRIPTOR BufferDescriptor;
 	ULONG Transferrred = 0;
+	WDF_REQUEST_SEND_OPTIONS Options;
+	WDF_REQUEST_SEND_OPTIONS_INIT(&Options, WDF_REQUEST_SEND_OPTION_TIMEOUT);
+	WDF_REQUEST_SEND_OPTIONS_SET_TIMEOUT(&Options, WDF_REL_TIMEOUT_IN_MS(DFR_USB_TIMEOUT_MS));
 
 	WDF_MEMORY_DESCRIPTOR_INIT_BUFFER(
 		&BufferDescriptor,
@@ -63,7 +75,7 @@ DFRDisplayGetBufferSynchronously(
 	Status = WdfUsbTargetPipeReadSynchronously(
 		pDeviceContext->BulkPipeIn,
 		NULL,
-		NULL,
+		&Options,
 		&BufferDescriptor,
 		&Transferrred
 	);
@@ -99,11 +111,7 @@ DFRDisplaySendGenericRequestAndForget(
 		goto exit;
 	}
 
-	RtlZeroMemory(&DfrRequest, sizeof(DfrRequest));
-	DfrRequest.Header.RequestHeader = DFR_DEVICE_REQUEST_HEADER;
-	DfrRequest.Header.RequestLength = sizeof(DfrRequest.Content);
-	DfrRequest.Content.RequestKey = RequestKey;
-	DfrRequest.Content.End = DFR_GENERIC_REQUEST_END;
+	DfrBuildGenericRequest(&DfrRequest, RequestKey);
 
 	Status = DFRDisplaySendBufferSynchronously(
 		pDeviceContext,

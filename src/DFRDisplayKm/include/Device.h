@@ -1,4 +1,4 @@
-#include "public.h"
+#include "Public.h"
 
 EXTERN_C_START
 
@@ -19,7 +19,7 @@ typedef struct _DEVICE_CONTEXT
 	UINT16 Height;
 	UINT32 FrameBufferPixelFormat;
 	BOOLEAN DeviceReady;
-	UINT8 CurrentFrameId;
+	UINT64 CurrentFrameId;
 	BOOLEAN DeviceScreenCleared;
 	BOOLEAN FnKeyPressed;
 
@@ -30,7 +30,7 @@ typedef struct _DEVICE_CONTEXT
 //
 // DFR compat
 //
-#define DOS_DEVICE_NAME  L"\\DosDevices\\AppleDFR"
+#define DOS_DEVICE_NAME  L"\\DosDevices\\Global\\AppleDFR"
 
 //
 // Our pool tag (T,B,A,R)

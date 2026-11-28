@@ -10,7 +10,7 @@ Abstract:
 
 Environment:
 
-    Kernel mode
+    User mode
 
 --*/
 

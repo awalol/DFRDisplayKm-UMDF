@@ -1,5 +1,5 @@
 #include <Driver.h>
-#include "driver.tmh"
+#include "Driver.tmh"
 
 #ifdef ALLOC_PRAGMA
 #pragma alloc_text (INIT, DriverEntry)
@@ -86,6 +86,6 @@ DFRDisplayKmEvtDriverContextCleanup(
     //
     // Stop WPP Tracing
     //
-    WPP_CLEANUP( WdfDriverWdmGetDriverObject( (WDFDRIVER) DriverObject) );
+    WPP_CLEANUP(DriverObject);
 
 }

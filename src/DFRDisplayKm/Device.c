@@ -1,5 +1,5 @@
 #include <Driver.h>
-#include "device.tmh"
+#include "Device.tmh"
 
 #ifdef ALLOC_PRAGMA
 #pragma alloc_text (PAGE, DFRDisplayKmCreateDevice)
@@ -28,8 +28,9 @@ DFRDisplayKmCreateDevice(
     WdfDeviceInitSetPnpPowerEventCallbacks(DeviceInit, &pnpPowerCallbacks);
 
     WDF_OBJECT_ATTRIBUTES_INIT_CONTEXT_TYPE(&deviceAttributes, DEVICE_CONTEXT);
+    deviceAttributes.ExecutionLevel = WdfExecutionLevelPassive;
 
-	WdfDeviceInitSetDeviceType(DeviceInit, FILE_DEVICE_DFR);
+	// UMDF obtains the custom DeviceType from the INF's hardware AddReg.
     status = WdfDeviceCreate(&DeviceInit, &deviceAttributes, &device);
 
     if (NT_SUCCESS(status)) {
@@ -44,8 +45,8 @@ DFRDisplayKmCreateDevice(
         //
         deviceContext = DeviceGetContext(device);
 
-		KeQueryPerformanceCounter(&PerfCounter);
-		deviceContext->CurrentFrameId = (((PerfCounter.QuadPart >> 32) >> 16) >> 8);
+		QueryPerformanceCounter(&PerfCounter);
+		deviceContext->CurrentFrameId = (UINT64)PerfCounter.QuadPart;
 		deviceContext->DeviceReady = FALSE;
 		deviceContext->DeviceScreenCleared = FALSE;
 		deviceContext->FnKeyPressed = FALSE;
@@ -65,6 +66,9 @@ DFRDisplayKmCreateDevice(
             // Initialize the I/O Package and any Queues
             //
             status = DFRDisplayKmQueueInitialize(device);
+        }
+        if (!NT_SUCCESS(status)) {
+            return status;
         }
 
 		//
@@ -119,13 +123,10 @@ DFRDisplayKmEvtDevicePrepareHardware(
     if (pDeviceContext->UsbDevice == NULL) {
 
         //
-        // Specifying a client contract version of 602 enables us to query for
-        // and use the new capabilities of the USB driver stack for Windows 8.
-        // It also implies that we conform to rules mentioned in MSDN
-        // documentation for WdfUsbTargetDeviceCreateWithParameters.
+        // NativeUSB handles the client contract in UMDF; pass zero here.
         //
         WDF_USB_DEVICE_CREATE_CONFIG_INIT(&createParams,
-                                         USBD_CLIENT_CONTRACT_VERSION_602
+                                         0
                                          );
 
         status = WdfUsbTargetDeviceCreateWithParameters(Device,
@@ -160,6 +161,8 @@ DFRDisplayKmEvtDevicePrepareHardware(
 	// Retrieve pipe information
 	//
 	pDeviceContext->UsbInterface = configParams.Types.SingleInterface.ConfiguredUsbInterface;
+	pDeviceContext->BulkPipeIn = NULL;
+	pDeviceContext->BulkPipeOut = NULL;
 	numberConfiguredPipes = configParams.Types.SingleInterface.NumberConfiguredPipes;
 	for (index = 0; index < numberConfiguredPipes; index++) {
 		WDF_USB_PIPE_INFORMATION_INIT(&pipeInfo);
@@ -186,6 +189,8 @@ DFRDisplayKmEvtDevicePrepareHardware(
 				pDeviceContext->BulkPipeOut = pipe;
 			}
 			
+			break;
+		default:
 			break;
 		}
 	}
@@ -220,6 +225,7 @@ DFRDisplayEvtDeviceD0Entry(
 	DFR_INFORMATION DfrInformation;	
 	ULONG PipeBytesTransferrred = 0;
 	ULONG RetryCount = 0;
+	WDF_REQUEST_SEND_OPTIONS ResetOptions;
 
 	PDEVICE_CONTEXT pDeviceContext;
 
@@ -230,12 +236,16 @@ DFRDisplayEvtDeviceD0Entry(
 	);
 
 	pDeviceContext = DeviceGetContext(Device);
+	pDeviceContext->DeviceReady = FALSE;
+	pDeviceContext->DeviceScreenCleared = FALSE;
+	WDF_REQUEST_SEND_OPTIONS_INIT(&ResetOptions, WDF_REQUEST_SEND_OPTION_TIMEOUT);
+	WDF_REQUEST_SEND_OPTIONS_SET_TIMEOUT(&ResetOptions, WDF_REL_TIMEOUT_IN_MS(1000));
 
 	// Reset all USB pipes.
 	Status = WdfUsbTargetPipeResetSynchronously(
 		pDeviceContext->BulkPipeOut,
 		NULL,
-		NULL
+		&ResetOptions
 	);
 
 	if (!NT_SUCCESS(Status)) {
@@ -250,7 +260,7 @@ DFRDisplayEvtDeviceD0Entry(
 	Status = WdfUsbTargetPipeResetSynchronously(
 		pDeviceContext->BulkPipeIn,
 		NULL,
-		NULL
+		&ResetOptions
 	);
 
 	if (!NT_SUCCESS(Status)) {
@@ -317,22 +327,12 @@ get_info:
 		}
 	}
 
-	if (DFR_DEVICE_RESPONSE_HEADER != DfrInformation.ResponseHeader ||
-		DFR_GET_INFO_KEY != DfrInformation.ResponseMessageKey) {
+	if (!DfrValidateInformation(&DfrInformation, PipeBytesTransferrred)) {
 		TraceEvents(
 			TRACE_LEVEL_ERROR, TRACE_DRIVER,
 			"%!FUNC! Display GINF returned invalid message"
 		);
 		Status = STATUS_DEVICE_DATA_ERROR;
-		goto exit;
-	}
-
-	if (DFR_FRAMEBUFFER_FORMAT != DfrInformation.PixelFormat) {
-		TraceEvents(
-			TRACE_LEVEL_ERROR, TRACE_DRIVER,
-			"%!FUNC! Display reported unsupported FrameBuffer format"
-		);
-		Status = STATUS_INVALID_PARAMETER;
 		goto exit;
 	}
 
@@ -378,10 +378,13 @@ get_info:
 	// Clear the FrameBuffer if necessary
 	if (!pDeviceContext->DeviceScreenCleared) {
 		Status = DFRDisplayClear(Device);
-		pDeviceContext->DeviceScreenCleared = TRUE;
+		pDeviceContext->DeviceScreenCleared = NT_SUCCESS(Status);
 	}
 
 exit:
+	if (!NT_SUCCESS(Status)) {
+		pDeviceContext->DeviceReady = FALSE;
+	}
 	return Status;
 }
 
@@ -414,6 +417,7 @@ DFRDisplayEvtDeviceD0Exit(
 	}
 
 	pDeviceContext->DeviceReady = FALSE;
+	pDeviceContext->DeviceScreenCleared = FALSE;
 
 	return STATUS_SUCCESS;
 }

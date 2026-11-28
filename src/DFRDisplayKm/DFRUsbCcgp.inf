@@ -1,0 +1,39 @@
+; Optional Apple composite parent configuration; not needed when MI_01 exists.
+[Version]
+Signature="$WINDOWS NT$"
+Class=USB
+ClassGuid={36FC9E60-C465-11CF-8056-444553540000}
+Provider=%ManufacturerName%
+CatalogFile=DFRUsbCcgp.cat
+DriverVer=11/28/2026,2.0.0.0
+PnpLockdown=1
+
+[Manufacturer]
+%ManufacturerName%=Standard,NTamd64.10.0,NTarm64.10.0
+
+[Standard.NTamd64.10.0]
+%DeviceDesc%=Composite_Install,USB\VID_05AC&PID_8302
+%DeviceDesc%=Composite_Install,USB\VID_05AC&PID_8600
+
+[Standard.NTarm64.10.0]
+%DeviceDesc%=Composite_Install,USB\VID_05AC&PID_8302
+%DeviceDesc%=Composite_Install,USB\VID_05AC&PID_8600
+
+[Composite_Install.NT]
+Include=usb.inf
+Needs=Composite.Dev.NT
+
+[Composite_Install.NT.Services]
+Include=usb.inf
+Needs=Composite.Dev.NT.Services
+
+[Composite_Install.NT.HW]
+AddReg=CompositeHardware
+
+[CompositeHardware]
+HKR,,FriendlyName,,%DeviceDesc%
+HKR,,OriginalConfigurationValue,0x00010001,1
+
+[Strings]
+ManufacturerName="DFRDisplay UMDF Project"
+DeviceDesc="iBridge Display Composition Device"

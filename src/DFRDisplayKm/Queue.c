@@ -1,5 +1,5 @@
 #include <Driver.h>
-#include "queue.tmh"
+#include "Queue.tmh"
 
 #ifdef ALLOC_PRAGMA
 #pragma alloc_text (PAGE, DFRDisplayKmQueueInitialize)
@@ -23,7 +23,8 @@ DFRDisplayKmQueueInitialize(
     // configure-fowarded using WdfDeviceConfigureRequestDispatching to goto
     // other queues get dispatched here.
     //
-    WDF_IO_QUEUE_CONFIG_INIT_DEFAULT_QUEUE(&queueConfig, WdfIoQueueDispatchParallel);
+    // A write and its UDCL acknowledgement form one transaction on shared pipes.
+    WDF_IO_QUEUE_CONFIG_INIT_DEFAULT_QUEUE(&queueConfig, WdfIoQueueDispatchSequential);
     queueConfig.EvtIoDeviceControl = DFRDisplayKmEvtIoDeviceControl;
     queueConfig.EvtIoStop = DFRDisplayKmEvtIoStop;
 
@@ -101,6 +102,10 @@ DFRDisplayKmEvtIoDeviceControl(
 		Status = STATUS_SUCCESS;
 		break;
 	case IOCTL_DFR_QUERY_FN_KEY:
+		if (OutputBufferLength < sizeof(DFR_HOSTIO_FN_KEY_STATUS)) {
+			Status = STATUS_BUFFER_TOO_SMALL;
+			break;
+		}
 		Status = WdfRequestForwardToIoQueue(
 			Request,
 			pDeviceContext->FnKeyStatusQueue
@@ -108,7 +113,6 @@ DFRDisplayKmEvtIoDeviceControl(
 		if (!NT_SUCCESS(Status)) {
 			TraceEvents(TRACE_LEVEL_ERROR, TRACE_QUEUE,
 				"WdfRequestForwardToIoQueue failed %!STATUS!", Status);
-			WdfRequestComplete(Request, Status);
 		} else {
 			RequestPending = TRUE;
 		}
@@ -158,7 +162,7 @@ DFRDisplayKmEvtIoStop(
     //
     // A driver might choose to take no action in EvtIoStop for requests that are
     // guaranteed to complete in a small amount of time. For example, the driver might
-    // take no action for requests that are completed in one of the driver’s request handlers.
+    // take no action for requests that are completed in one of the driverâ€™s request handlers.
     //
 
     return;

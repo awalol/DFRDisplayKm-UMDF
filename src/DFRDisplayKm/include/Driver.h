@@ -10,20 +10,23 @@ Abstract:
 
 Environment:
 
-    Kernel-mode Driver Framework
+    User-mode Driver Framework 2
 
 --*/
 
-#include <ntddk.h>
+#pragma once
+
+#define WIN32_LEAN_AND_MEAN
+#define NOMINMAX
+#include <windows.h>
 #include <wdf.h>
 #include <usb.h>
-#include <usbdlib.h>
 #include <wdfusb.h>
 #include <initguid.h>
 
-#include "device.h"
-#include "queue.h"
-#include "trace.h"
+#include "Device.h"
+#include "Queue.h"
+#include "Trace.h"
 
 #include <Dfr.h>
 #include <DFRHostIo.h>
